@@ -1,0 +1,9 @@
+# copy43: the notes-copy script's test suite v4.3 (hashes file contents), on the real Mac as the normal user, on FAKE notes.
+echo "running as root: $([ "$(id -u)" = 0 ] && echo yes || echo no)"
+F="$W/fake-daily"; mkdir -p "$F"
+i=7; while [ $i -le 13 ]; do d=$(printf '2030-01-%02d' $i); printf '# %s\n- fake capture one\n- fake capture two\n' "$d" > "$F/$d.md"; i=$((i+1)); done
+echo "fake notes made: $(ls "$F" | wc -l | tr -d ' ')"
+echo "--- test-copy-v4.3.sh (bash $BASH_VERSION)"
+FAKE_DAILY="$F" /bin/bash "$HERE/test-copy-v4.3.sh" > "$W/t.out" 2>&1; rc=$?
+grep -E '^(FAIL|STOPPED)' "$W/t.out" | sed "s#$W#<W>#g" | head -40
+tail -1 "$W/t.out" | sed "s#$W#<W>#g"; echo "suite exit: $rc"

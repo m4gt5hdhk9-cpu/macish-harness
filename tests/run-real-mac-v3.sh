@@ -1,0 +1,15 @@
+#!/bin/bash
+# run-real-mac-v3.sh : the third set of real-Mac cases (FAKE data only): single-command probes, chmod/chflags order probes, the notes-copy suite v4.3, and a LaunchAgent that fires by the clock.
+# The autopilot case installs a schedule set to fire about 3 minutes ahead, waits for launchd to run it by itself (no kickstart), then uninstalls; all inside a fake home folder.
+# Prints no user names, host names or environment values. env: CASES (names; default all)
+HERE=$(cd "$(dirname "$0")" && pwd); SD=$(cd "$HERE/../scripts" && pwd -P)
+[ "$(uname)" = Darwin ] || { echo "STOPPED: this runs on a Mac only"; exit 2; }
+CASES=${CASES:-"cmdprobe chflagsprobe copy43 autopilot"}
+for c in $CASES; do
+  W=$(cd "$(mktemp -d /tmp/rm3.XXXXXX)" && pwd -P); mkdir -p "$W/h0"
+  echo "##CASE $c"
+  ( export W SD HOME="$W/h0" PATH=/usr/bin:/bin:/usr/sbin:/sbin; . "$HERE/lib.sh"; . "$HERE/cases-v3/$c.case"; echo CASE-COMPLETE ) 2>&1 | sed "s#$W#<W>#g"
+  echo "##END $c"
+  U=$(id -u); for L in com.local.mainvault-backup com.example.probe; do for D in gui user; do launchctl bootout "$D/$U/$L" >/dev/null 2>&1; done; done   # safety net: never leave a job loaded
+  chflags -R nouchg "$W" 2>/dev/null; chmod -R u+w "$W" 2>/dev/null; rm -rf "$W"
+done

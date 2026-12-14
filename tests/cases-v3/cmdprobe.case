@@ -1,0 +1,40 @@
+# cmdprobe: exact behaviour of a few single commands on a real Mac. FAKE files only. Prints raw values in [brackets] so padding shows.
+echo "=== 1. pgrep -f NAME | wc -l with nothing running"
+n1=$(pgrep -f ZzNoSuchProgram99 | wc -l)
+echo "raw value: [$n1]"; printf '%s' "$n1" | od -c | head -3
+echo "length of the value: ${#n1}"
+echo "equals the text 0: $([ "$n1" = 0 ] && echo yes || echo NO)"
+echo "equals the number 0: $([ "$n1" -eq 0 ] && echo yes || echo no)"
+echo "after tr -d space, equals text 0: $([ "$(printf '%s' "$n1" | tr -d ' ')" = 0 ] && echo yes || echo NO)"
+pgrep -f ZzNoSuchProgram99 > /dev/null; echo "pgrep exit status when nothing matches: $?"
+cp /bin/sleep "$W/ZzRunning99"; "$W/ZzRunning99" 60 & P=$!; sleep 1
+n2=$(pgrep -f ZzRunning99 | wc -l); echo "with one matching process running, raw value: [$n2]"
+pgrep -f ZzRunning99 > /dev/null; echo "pgrep exit status when it matches: $?"
+kill $P 2>/dev/null; wait $P 2>/dev/null
+echo "=== 2. a backup v8 zip, extracted with ditto -x -k"
+SRCV="$W/b/MainVault"; DEST="$W/b/Vault backups"; mkdir -p "$DEST"; fakevault "$SRCV"
+/bin/bash "$SD/make-mainvault-backup-v8.sh" "$SRCV" "$DEST" > "$W/bk.out" 2>&1; echo "backup v8 exit: $?"; grep -E '^(Zip test passed|Counts match|Sizes match|RESULT)' "$W/bk.out" | norm
+Z=$(ls "$DEST"/*.zip 2>/dev/null | head -1); echo "zip made: $([ -f "$Z" ] && echo yes || echo no)"
+mkdir -p "$W/ex"; ditto -x -k "$Z" "$W/ex" > "$W/dx.out" 2>&1; echo "ditto -x -k exit: $?"; norm < "$W/dx.out"
+sf=$(find "$SRCV" -type f | wc -l | tr -d ' '); ef=$(find "$W/ex" -type f | wc -l | tr -d ' ')
+sb=$(find "$SRCV" -type f -exec cat {} + | wc -c | tr -d ' '); eb=$(find "$W/ex" -type f -exec cat {} + | wc -c | tr -d ' ')
+echo "files: source $sf, extracted $ef, equal: $([ "$sf" = "$ef" ] && echo yes || echo NO)"
+echo "bytes: source $sb, extracted $eb, equal: $([ "$sb" = "$eb" ] && echo yes || echo NO)"
+echo "extra junk in extraction (__MACOSX or ._ files): $(find "$W/ex" \( -name '__MACOSX' -o -name '._*' \) | wc -l | tr -d ' ')"
+echo "top level of the extraction:"; ( cd "$W/ex" && ls ); 
+echo "cat of the extracted notes:"; find "$W/ex" -name 'note.md' | sort | while IFS= read -r f; do cat "$f"; done
+echo "empty files in extraction: $(find "$W/ex" -type f -empty | wc -l | tr -d ' ')"
+echo "=== 3. ls -lO on a new file and folder"
+echo hello > "$W/new.md"; mkdir "$W/newdir"
+ls -lO "$W/new.md" | sed "s#$W#<W>#g;s/[A-Za-z]\{3\} [ 0-9][0-9] [0-9:]\{4,5\}/<DATE>/" 
+echo "flags column (field 5) of the file: [$(ls -lO "$W/new.md" | awk '{print $5}')]"
+echo "flags column (field 5) of the folder: [$(ls -ldO "$W/newdir" | awk '{print $5}')]"
+chflags uchg "$W/new.md"; echo "after chflags uchg, field 5: [$(ls -lO "$W/new.md" | awk '{print $5}')]"; chflags nouchg "$W/new.md"
+echo "=== 4. open -a TextEdit on a markdown file (headless runner: not conclusive)"
+echo "TextEdit app present: $([ -d /System/Applications/TextEdit.app ] && echo yes || echo no)"
+echo "# fake note" > "$W/some.md"
+( open -a TextEdit "$W/some.md" > "$W/open.out" 2>&1; echo $? > "$W/open.rc" ) & OP=$!
+i=0; while [ $i -lt 25 ] && kill -0 $OP 2>/dev/null; do sleep 1; i=$((i+1)); done
+if kill -0 $OP 2>/dev/null; then echo "open did not return within 25 s"; pkill -P $OP 2>/dev/null; kill $OP 2>/dev/null; else echo "open returned; exit code: $(cat "$W/open.rc")"; fi
+echo "open output:"; norm < "$W/open.out"
+sleep 2; echo "TextEdit process running afterwards: $(pgrep -x TextEdit | wc -l | tr -d ' ')"; pkill -x TextEdit 2>/dev/null

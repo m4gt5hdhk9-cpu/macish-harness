@@ -12,5 +12,5 @@ for c in $CASES; do
   ( export W SD HOME="$W/h0" PATH=/usr/bin:/bin:/usr/sbin:/sbin; . "$HERE/lib.sh"; . "$HERE/cases-v2/$c.case"; echo CASE-COMPLETE ) 2>&1 | sed "s#$W#<W>#g"
   echo "##END $c"
   U=$(id -u); for L in com.local.mainvault-backup com.example.probe; do for D in gui user; do launchctl bootout "$D/$U/$L" >/dev/null 2>&1; done; done   # safety net: never leave a job loaded
-  chmod -R u+w "$W" 2>/dev/null; chflags -R nouchg "$W" 2>/dev/null; rm -rf "$W"
+  chflags -R nouchg "$W" 2>/dev/null; chmod -R u+w "$W" 2>/dev/null; rm -rf "$W"
 done

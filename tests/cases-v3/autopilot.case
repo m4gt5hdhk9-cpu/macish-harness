@@ -1,0 +1,31 @@
+# autopilot: install the backup v9.1 schedule in a fake home, move its time to about 3 minutes ahead, and wait for launchd to run it BY ITSELF (no kickstart).
+S="$SD/make-mainvault-backup-v9.1.sh"; FR="$SD/backup-freshness-v2.sh"; IN="$SD/install-backup-autopilot-v2.sh"; UN="$SD/uninstall-backup-autopilot-v1.sh"
+LBL=com.local.mainvault-backup; U=$(id -u); PL="$HOME/Library/LaunchAgents/$LBL.plist"
+B="$W/b"; mkdir -p "$B/Vault backups"; fakevault "$B/MainVault"; DEST="$B/Vault backups"; SRCV="$B/MainVault"
+loaded() { launchctl print "gui/$U/$LBL" >/dev/null 2>&1 && echo yes || echo no; }
+safety() { launchctl bootout "gui/$U/$LBL" >/dev/null 2>&1; }
+/bin/bash "$IN" "$S" "$SRCV" "$DEST" > "$W/in.out" 2>&1; show install $? "$W/in.out"
+echo "loaded after install: $(loaded)"
+safety; echo "loaded after bootout: $(loaded)"
+T0=$(date +%s); TT=$((T0 + 180)); H=$((10#$(date -r $TT +%H))); M=$((10#$(date -r $TT +%M)))
+awk -v H="$H" -v M="$M" '
+/<key>StartCalendarInterval<\/key>/ { print "  <key>StartCalendarInterval</key>"; print "  <dict><key>Hour</key><integer>" H "</integer><key>Minute</key><integer>" M "</integer></dict>"; skip=1; next }
+skip==1 { if ($0 ~ /<\/array>/) skip=0; next }
+{ print }' "$PL" > "$W/new.plist"
+echo "plist rewritten with one slot: slots now $(grep -c '<key>Hour</key>' "$W/new.plist")"
+plutil -lint "$W/new.plist" >/dev/null 2>&1 && echo "new plist lint: ok" || echo "new plist lint: FAIL"
+cp "$W/new.plist" "$PL"
+launchctl bootstrap "gui/$U" "$PL" >/dev/null 2>&1; echo "bootstrap exit: $?  loaded: $(loaded)"
+echo "status file present before the wait: $([ -f "$DEST/BACKUP-STATUS.txt" ] && echo yes || echo no)"
+echo "waiting for the clock (scheduled for about 3 minutes ahead; the wait limit is 330 seconds)"
+i=0; while [ $i -lt 330 ] && [ ! -f "$DEST/BACKUP-STATUS.txt" ]; do sleep 5; i=$((i+5)); done
+T1=$(date +%s)
+echo "status file appeared by itself: $([ -f "$DEST/BACKUP-STATUS.txt" ] && echo yes || echo NO)"
+echo "seconds after install-time-plus-180 that it appeared: $((T1 - TT)) (negative = early; launchd fires at the start of the minute; poll step is 5 s)"
+sleep 3
+echo "zips in backups folder: $(ls "$DEST" | grep -c '\.zip$')"
+echo "out log lines: $(wc -l < "$HOME/Library/Logs/MainVault-backup/backup.log" 2>/dev/null | tr -d ' ') | err log lines: $(wc -l < "$HOME/Library/Logs/MainVault-backup/backup.err" 2>/dev/null | tr -d ' ')"
+grep -E '^(Mode|RESULT)' "$HOME/Library/Logs/MainVault-backup/backup.log" 2>/dev/null | norm
+/bin/bash "$FR" "$DEST" > "$W/fr.out" 2>&1; show freshness $? "$W/fr.out"
+safety; /bin/bash "$UN" > "$W/un.out" 2>&1; show uninstall $? "$W/un.out"
+safety; echo "loaded at end: $(loaded)"

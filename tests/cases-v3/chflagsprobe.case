@@ -1,0 +1,44 @@
+# chflagsprobe: how chmod and chflags uchg interact (order, folders, recursive restore). FAKE files only, normal user, no sudo.
+try() { local label=$1; shift; local o rc; o=$( ( "$@" ) 2>&1 ); rc=$?
+  if [ $rc -eq 0 ]; then echo "  $label -> OK"; else echo "  $label -> FAILED (exit $rc): $(printf '%s' "$o" | head -1 | sed "s#$W#<W>#g")"; fi; }
+st() { echo "  state of $2: mode $(stat -f %Lp "$1") flags [$(ls -ldO "$1" | awk '{print $5}')]"; }
+cnt() {  # cnt DIR : counts for a tree
+  echo "  items: $(find "$1" | wc -l | tr -d ' ') | with uchg flag: $(find "$1" -exec ls -ldO {} + | grep -c uchg) | not owner-writable: $(find "$1" ! -perm -u+w | wc -l | tr -d ' ')"; }
+clean() { chflags -R nouchg "$W/q" 2>/dev/null; chmod -R u+w "$W/q" 2>/dev/null; rm -rf "$W/q"; }
+echo "=== 1. file: chflags uchg first, then chmod"
+clean; mkdir -p "$W/q"; echo x > "$W/q/f"; chflags uchg "$W/q/f"; st "$W/q/f" file
+try "chmod a-w on a uchg file" chmod a-w "$W/q/f"; st "$W/q/f" file
+try "chmod u+w on a uchg file" chmod u+w "$W/q/f"; st "$W/q/f" file
+try "chmod 600 on a uchg file" chmod 600 "$W/q/f"; st "$W/q/f" file
+try "chflags nouchg" chflags nouchg "$W/q/f"
+echo "=== 2. file: chmod a-w first, then chflags uchg"
+clean; mkdir -p "$W/q"; echo x > "$W/q/f"; chmod a-w "$W/q/f"
+try "chflags uchg on a read-only file" chflags uchg "$W/q/f"; st "$W/q/f" file
+try "write to it" sh -c 'echo y >> "$1"' _ "$W/q/f"
+try "chmod u+w while uchg" chmod u+w "$W/q/f"
+try "chflags nouchg" chflags nouchg "$W/q/f"; try "chmod u+w after nouchg" chmod u+w "$W/q/f"; try "write after both" sh -c 'echo y >> "$1"' _ "$W/q/f"
+echo "=== 3. folder with uchg: does chmod on the FOLDER fail?"
+clean; mkdir -p "$W/q/D"; echo x > "$W/q/D/f"; chflags uchg "$W/q/D"; st "$W/q/D" folder
+try "chmod a-w on a uchg folder" chmod a-w "$W/q/D"; st "$W/q/D" folder
+try "chmod 700 on a uchg folder" chmod 700 "$W/q/D"; st "$W/q/D" folder
+try "chmod u+w on a uchg folder" chmod u+w "$W/q/D"
+try "chmod a-w on a FILE inside a uchg folder" chmod a-w "$W/q/D/f"; st "$W/q/D/f" "file inside"
+try "chflags uchg on a file inside a uchg folder" chflags uchg "$W/q/D/f"
+try "chflags nouchg on the folder" chflags nouchg "$W/q/D"; st "$W/q/D" folder
+echo "=== 4. folder: chmod a-w first, then uchg"
+clean; mkdir -p "$W/q/D"; echo x > "$W/q/D/f"; chmod a-w "$W/q/D"; try "chflags uchg on a read-only folder" chflags uchg "$W/q/D"; st "$W/q/D" folder
+try "chflags nouchg on a read-only folder" chflags nouchg "$W/q/D"; st "$W/q/D" folder
+echo "=== 5. restoring a whole tree"
+mktree() { clean; mkdir -p "$W/q/a/b" "$W/q/c"; echo 1 > "$W/q/a/f1"; echo 2 > "$W/q/a/b/f2"; echo 3 > "$W/q/c/f3"; echo 4 > "$W/q/f4"; }
+lock() { chmod -R a-w "$W/q"; chflags -R uchg "$W/q"; }
+mktree; try "lock (chmod -R a-w then chflags -R uchg)" lock; cnt "$W/q"
+echo " 5a. WRONG order: chmod -R u+w first"
+try "chmod -R u+w while still uchg" chmod -R u+w "$W/q"; cnt "$W/q"
+echo " 5b. RIGHT order: chflags -R nouchg, then chmod -R u+w"
+try "chflags -R nouchg" chflags -R nouchg "$W/q"; cnt "$W/q"
+try "chmod -R u+w" chmod -R u+w "$W/q"; cnt "$W/q"
+try "write a new file in every folder" sh -c 'for d in "$1" "$1/a" "$1/a/b" "$1/c"; do echo n > "$d/new.txt" || exit 1; done' _ "$W/q"
+try "edit every old file in place" sh -c 'for f in "$1/a/f1" "$1/a/b/f2" "$1/c/f3" "$1/f4"; do echo m >> "$f" || exit 1; done' _ "$W/q"
+echo " 5c. a plain rm -rf on a locked tree (what a failed cleanup would face)"
+mktree; lock >/dev/null 2>&1; try "rm -rf on the locked tree" rm -rf "$W/q"; echo "  tree still there: $([ -d "$W/q" ] && echo yes || echo no)"; [ -d "$W/q" ] && cnt "$W/q"
+clean; echo "  after the right-order restore and rm -rf: tree gone: $([ -d "$W/q" ] && echo NO || echo yes)"
