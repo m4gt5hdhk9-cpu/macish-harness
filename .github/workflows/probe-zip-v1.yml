@@ -1,0 +1,19 @@
+name: probe-zip-v1
+on:
+  push:
+    branches: [claude/project-thread-vzsli1]
+    paths: [tests/probe-zip-entries-v1.sh, .github/workflows/probe-zip-v1.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Probe why a zip can hold more entries than find counts (fake data)
+        run: |
+          set -o pipefail
+          /bin/bash tests/probe-zip-entries-v1.sh 2>&1 | sed "s#/private/tmp/pz\.[A-Za-z0-9]*#<W>#g; s#/tmp/pz\.[A-Za-z0-9]*#<W>#g" | tee probe-zip-v1.txt
