@@ -1,3 +1,4 @@
+case "$HOME" in ("$W"/*) ;; (*) echo "STOPPED: HOME is not inside the scratch folder"; exit 2;; esac
 # fsmonitor: the git settings INSIDE a vault must not be able to start a program during the copy script's git checks. FAKE vault only.
 # 1. core.fsmonitor = a marker program: v3.1 must write no marker (v3 is the control). 2. core.fsmonitor = true: no daemon or socket left behind.
 # 3. a corrupt git object: v3.1 must FAIL. Output below is exit codes, the script's RESULT line, and yes/no values.

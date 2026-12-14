@@ -1,3 +1,4 @@
+case "$HOME" in ("$W"/*) ;; (*) echo "STOPPED: HOME is not inside the scratch folder"; exit 2;; esac
 # switchover: the read-only switch-over check v2 on a real Mac, on FAKE data in a fake home: its own test suite, then a large fake plugins tree.
 H="$HOME"; echo "home is a fake folder: $([ "$H" != "$(cd ~ 2>/dev/null && pwd)" ] && echo yes || echo CHECK)"
 echo "--- suite (bash $BASH_VERSION, git: $(command -v git))"

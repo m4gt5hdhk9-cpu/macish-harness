@@ -1,3 +1,4 @@
+case "$HOME" in ("$W"/*) ;; (*) echo "STOPPED: HOME is not inside the scratch folder"; exit 2;; esac
 # copy-mainvault-out-v3.1.sh on fake data on a real Mac (ditto is the real one): a real-mode copy, a practice copy, refusals
 S="$SD/copy-mainvault-out-v3.1.sh"
 mkshims

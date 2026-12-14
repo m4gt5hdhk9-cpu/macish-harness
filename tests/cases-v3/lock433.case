@@ -1,0 +1,35 @@
+# lock433: lock script v4.3.1's suite v4.3.3 (once) and its interrupt test (3 times) on a real Mac, with real chflags. FAKE data only.
+# Reports the real-flag checks one by one, and whether any flag or temp folder survives.
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "STOPPED: this case deletes folders; it runs only on a GitHub Actions runner"; exit 2; }
+# Every temp folder the tests make goes into ONE folder this case makes (TMPDIR is pointed at it), so nothing outside it is ever listed or deleted.
+TD="$W/tt"; mkdir -p "$TD"; export TMPDIR="$TD"
+survivors() { # survivors LABEL : temp folders left inside TD, and flagged items inside them
+  local n f=0 d
+  n=$(find "$TD" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')
+  find "$TD" -mindepth 1 -maxdepth 1 > "$W/surv.list"
+  while IFS= read -r d; do f=$((f + $(find "$d" -exec ls -ldO {} + 2>/dev/null | grep -c uchg))); done < "$W/surv.list"
+  echo "  [$1] test temp folders left: $n | flagged items inside them: $f"
+}
+cleanup_survivors() { # removes only the folders listed (by exact name) inside TD, after clearing flags
+  find "$TD" -mindepth 1 -maxdepth 1 > "$W/surv.list"
+  while IFS= read -r d; do case "$d" in ("$TD"/*) chflags -R nouchg "$d" 2>/dev/null; chmod -R u+w "$d" 2>/dev/null; rm -rf "$d";; esac; done < "$W/surv.list"
+}
+echo "running as root: $([ "$(id -u)" = 0 ] && echo yes || echo no) | python3 present: $(command -v python3 >/dev/null 2>&1 && echo yes || echo no) | chflags present: $(command -v chflags >/dev/null 2>&1 && echo yes || echo no)"
+cleanup_survivors; survivors "before"
+echo "=== 1. suite test-lock-v4.3.3.sh, once (a copy that also prints PASS lines; the checks are unchanged)"
+VS="$W/suite-verbose.sh"
+sed -e 's/pass=\$((pass+1)); else/pass=$((pass+1)); echo "PASS $1"; else/' -e "s#^L=\"[^;]*\"; T=#L=\"$SD/lock-digests-v4.3.1.sh\"; T=#" "$HERE/test-lock-v4.3.3.sh" > "$VS"
+echo "verbose copy points at the script under test: $(grep -c "$SD/lock-digests-v4.3.1.sh" "$VS")"
+/bin/bash "$VS" > "$W/suite.out" 2>&1; rc=$?
+grep -E '^(FAIL|STOPPED)' "$W/suite.out" | sed "s#$W#<W>#g" | head -30
+echo "-- the real-flag checks (Mac path):"; grep -E '^PASS (\[real\]|Mac path)' "$W/suite.out" | sed 's/^PASS /  PASS: /'
+echo "real-flag checks passed: $(grep -cE '^PASS (\[real\]|Mac path)' "$W/suite.out") of 14 expected | FAIL lines among them: $(grep -E '^FAIL' "$W/suite.out" | grep -cE '\[real\]|Mac path')"
+tail -1 "$W/suite.out"; echo "suite checks passed (all): $(grep -c '^PASS' "$W/suite.out") | suite exit: $rc"
+survivors "after suite"; cleanup_survivors
+for n in 1 2 3; do
+  echo "=== 2.$n interrupt test test-lock-interrupt-v4.3.3.sh, run $n of 3"
+  /bin/bash "$HERE/test-lock-interrupt-v4.3.3.sh" > "$W/int$n.out" 2>&1; rc=$?
+  grep -E '^(FAIL|SKIPPED|note|STOPPED)' "$W/int$n.out" | sed "s#$W#<W>#g" | head -30
+  tail -1 "$W/int$n.out"; echo "interrupt test exit: $rc"
+  survivors "after interrupt run $n"; cleanup_survivors
+done
