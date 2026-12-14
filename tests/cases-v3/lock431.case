@@ -1,0 +1,33 @@
+# lock431: lock script v4.3.1 with the REAL chflags on a real Mac: its own suite (26+ checks incl. an enforcing shim), then a hand-style cycle on a fake work folder.
+echo "running as root: $([ "$(id -u)" = 0 ] && echo yes || echo no)"
+echo "--- test-lock-v4.3.1.sh (bash $BASH_VERSION)"
+/bin/bash "$HERE/test-lock-v4.3.1.sh" > "$W/t.out" 2>&1; rc=$?
+grep -E '^(FAIL|STOPPED)' "$W/t.out" | sed "s#$W#<W>#g" | head -40; tail -1 "$W/t.out" | sed "s#$W#<W>#g"; echo "suite exit: $rc"
+try() { local label=$1; shift; local o rc; o=$( ( "$@" ) 2>&1 ); rc=$?
+  if [ $rc -eq 0 ]; then echo "  $label -> ALLOWED"; else echo "  $label -> BLOCKED (exit $rc): $(printf '%s' "$o" | head -1 | sed "s#$W#<W>#g")"; fi; }
+LK="$SD/lock-digests-v4.3.1.sh"; CP="$SD/copy-daily-notes-v4.1.sh"
+S="$W/src"; V="$W/vault"; N="$W/work"; mkdir -p "$S" "$V"
+for d in 2030-01-07 2030-01-08; do printf '# %s\n- fake\n' "$d" > "$S/$d.md"; done
+echo "=== cycle: copy, run, new digest, lock, unlock, copy again (all as the normal user, no sudo)"
+/bin/bash "$CP" "$S" "$N" "$V" 2>&1 | sed "s#$W#<W>#g"; echo "copy exit: ${PIPESTATUS[0]}"
+/bin/bash "$LK" run "$N"; echo "run exit: $?"
+echo old > "$N/Out-dir/digests/out-2030-01-07.md"
+try "RUN: create today's digest (must be ALLOWED)" sh -c 'echo new > "$1"' _ "$N/Out-dir/digests/out-2030-01-08.md"
+try "RUN: append in place to a daily copy" sh -c 'echo x >> "$1"' _ "$N/daily/2030-01-07.md"
+try "RUN: replace a daily copy by mv" sh -c 'echo x > "$2" && mv -f "$2" "$1"' _ "$N/daily/2030-01-07.md" "$W/tmp1"
+try "RUN: delete a daily copy" rm -f "$N/daily/2030-01-07.md"
+/bin/bash "$LK" run "$N"; echo "run again exit: $?"
+/bin/bash "$LK" lock "$N"; echo "lock exit (after run, the v4.2 failure case): $?"
+try "LOCK: append in place to an earlier digest" sh -c 'echo x >> "$1"' _ "$N/Out-dir/digests/out-2030-01-07.md"
+try "LOCK: replace an earlier digest by mv" sh -c 'echo x > "$2" && mv -f "$2" "$1"' _ "$N/Out-dir/digests/out-2030-01-07.md" "$W/tmp2"
+try "LOCK: delete an earlier digest" rm -f "$N/Out-dir/digests/out-2030-01-07.md"
+try "LOCK: create a new digest" sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/out-2030-01-09.md"
+try "LOCK: append to the marker" sh -c 'echo x >> "$1"' _ "$N/.digest-work-v4"
+echo "flags now (count of items with uchg): $(find "$N" -exec ls -ldO {} + | grep -c uchg)"
+try "rm -rf of the LOCKED work folder (must be BLOCKED)" rm -rf "$N"; echo "work folder still there: $([ -d "$N" ] && echo yes || echo no)"
+/bin/bash "$LK" unlock "$N"; echo "unlock exit: $?"
+echo "flags after unlock: $(find "$N" -exec ls -ldO {} + | grep -c uchg)"
+try "UNLOCK: create a new file in digests" sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/out-2030-01-10.md"
+/bin/bash "$CP" "$S" "$N" "$V" 2>&1 | sed "s#$W#<W>#g"; echo "copy again after unlock exit: ${PIPESTATUS[0]}"
+/bin/bash "$LK" run "$N" >/dev/null; /bin/bash "$LK" lock "$N" >/dev/null; /bin/bash "$LK" unlock "$N" > /dev/null; echo "run, lock, unlock again exit: $?"
+try "rm -rf of the work folder after unlock (must be ALLOWED)" rm -rf "$N"; echo "work folder still there: $([ -d "$N" ] && echo yes || echo no)"

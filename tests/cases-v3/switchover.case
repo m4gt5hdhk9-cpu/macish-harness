@@ -1,0 +1,21 @@
+# switchover: the read-only switch-over check v2 on a real Mac, on FAKE data in a fake home: its own test suite, then a large fake plugins tree.
+H="$HOME"; echo "home is a fake folder: $([ "$H" != "$(cd ~ 2>/dev/null && pwd)" ] && echo yes || echo CHECK)"
+echo "--- suite (bash $BASH_VERSION, git: $(command -v git))"
+/bin/bash "$HERE/switchover-test-v2.sh" "$SD/switchover-check-v2.sh" > "$W/sw.out" 2>&1; rc=$?
+grep -E '^(FAIL|SKIP|== TOTAL|== bash)' "$W/sw.out" | sed "s#$W#<W>#g"; echo "suite checks passed: $(grep -c '^PASS' "$W/sw.out") | exit: $rc"
+echo "--- large fake plugins tree"
+OLDP="$H/Library/Mobile Documents/CloudSync~md~notesapp/Documents/MainVault"; NEWP="$H/MainVault"
+rm -rf "$H/Library" "$H/MainVault" "$H/.claude" "$H/.claude.json" "$H/.zshrc" "$H/.bashrc" "$H/.zprofile"
+for d in "$OLDP" "$NEWP"; do mkdir -p "$d/.notesapp" "$d/.claude"; echo '{}' > "$d/.notesapp/app.json"; echo x > "$d/n.md"; done
+P="$H/.claude/plugins/cache"; mkdir -p "$P"
+p=1; while [ $p -le 300 ]; do
+  d="$P/plug$p"; mkdir -p "$d/hooks" "$d/node_modules/a/b/c" "$d/src/x/y"
+  echo '{"hooks":{}}' > "$d/hooks/hooks.json"; echo '{}' > "$d/.mcp.json"; echo '{}' > "$d/node_modules/a/settings.json"
+  i=0; while [ $i -lt 40 ]; do echo '{}' > "$d/node_modules/a/b/c/m$i.json"; echo x > "$d/src/x/y/s$i.js"; i=$((i+1)); done
+  p=$((p+1)); done
+echo "plugins folders: $(find "$P" -type d | wc -l | tr -d ' ') | files: $(find "$P" -type f | wc -l | tr -d ' ')"
+S0=$(date +%s); /bin/bash "$SD/switchover-check-v2.sh" "$OLDP" "$NEWP" > "$W/big.out" 2>&1; rc=$?; S1=$(date +%s)
+echo "run seconds: $((S1-S0)) | exit: $rc | output lines: $(wc -l < "$W/big.out" | tr -d ' ')"
+echo "first line: $(head -1 "$W/big.out") | last two: $(tail -2 "$W/big.out" | tr '\n' '|')"
+echo "output mentions a plugin name (plug1..): $(grep -c 'plug[0-9]' "$W/big.out")"
+grep -iE 'plugin' "$W/big.out" | sed "s#$W#<W>#g"
