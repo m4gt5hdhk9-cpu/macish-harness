@@ -1,0 +1,18 @@
+# copy-mainvault-out-v3.1.sh on fake data on a real Mac (ditto is the real one): a real-mode copy, a practice copy, refusals
+S="$SD/copy-mainvault-out-v3.1.sh"
+mkshims
+export HOME="$W/home"; mkdir -p "$HOME" "$W/cloud"
+runit() { local n=$1; shift; PATH="$W/sh:$PATH" /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+fakevault "$W/cloud/MainVault"; mkdir -p "$W/cloud/MainVault/Folder 1/Deep"; echo deep > "$W/cloud/MainVault/Folder 1/Deep/d.md"
+runit real "$W/cloud/MainVault" "$HOME/MainVault"; echo "--- home after real copy"; tree "$HOME"
+runit real_again "$W/cloud/MainVault" "$HOME/MainVault"
+rm -rf "$W/p"; mkdir -p "$W/p/src/a" "$HOME/area"; echo x > "$W/p/src/a/f.txt"; : > "$W/p/src/empty.txt"
+runit practice "$W/p/src" "$HOME/area/out" practice; echo "--- area after practice"; tree "$HOME/area"
+runit practice_dest_outside_home "$W/p/src" "$W/elsewhere" practice
+rm -rf "$W/o"; mkdir -p "$W/o/BadName"; runit wrong_source_name "$W/o/BadName" "$HOME/BadName"
+runit not_a_folder "$W/nothing" "$HOME/Nope"
+runit no_args
+rm -rf "$HOME/Documents"; mkdir -p "$HOME/Documents"; runit dest_in_documents "$W/cloud/MainVault" "$HOME/Documents/MainVault"
+# a stub file and a link inside the source
+rm -rf "$W/cloud2"; mkdir -p "$W/cloud2"; fakevault "$W/cloud2/MainVault"; : > "$W/cloud2/MainVault/.stub.md.cloudsync"; ln -s "Folder 1" "$W/cloud2/MainVault/link"
+rm -rf "$HOME/MainVault"; runit with_stub_and_link "$W/cloud2/MainVault" "$HOME/MainVault"; tree "$HOME"

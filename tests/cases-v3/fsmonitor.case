@@ -1,0 +1,38 @@
+# fsmonitor: the git settings INSIDE a vault must not be able to start a program during the copy script's git checks. FAKE vault only.
+# 1. core.fsmonitor = a marker program: v3.1 must write no marker (v3 is the control). 2. core.fsmonitor = true: no daemon or socket left behind.
+# 3. a corrupt git object: v3.1 must FAIL. Output below is exit codes, the script's RESULT line, and yes/no values.
+export HOME="$W/home"; mkdir -p "$HOME"; mkshims
+S31="$SD/copy-mainvault-out-v3.1.sh"; S3="$SD/copy-mainvault-out-v3.sh"
+echo "git used: $(command -v git) | $(git --version 2>&1 | head -1)"
+GI="-c user.email=t@example.invalid -c user.name=t"
+mkv() { local V="$1"; rm -rf "$V"; mkdir -p "$V/.notesapp" "$V/Folder 1"; echo '{}' > "$V/.notesapp/app.json"; echo "fake" > "$V/Folder 1/note.md"
+  ( cd "$V" && git init -q . && git add . && git $GI commit -q -m f ) >/dev/null 2>&1; }
+MARK="$W/MARKER"; printf '#!/bin/sh\necho ran >> "%s"\nexit 1\n' "$MARK" > "$W/fsm.sh"; chmod +x "$W/fsm.sh"
+runone() { # NAME SCRIPT : copy a fake vault, print exit, RESULT line, last line
+  local N=$1 SC=$2; rm -rf "$HOME/out-$N" "$HOME/out-$N.copying"
+  PATH="$W/sh:$PATH" /bin/bash "$SC" "$W/v-$N/MainVault" "$HOME/out-$N" > "$W/$N.out" 2>&1; local rc=$?
+  echo "  exit=$rc | $(tail -2 "$W/$N.out" | head -1 | norm) | last line: $(tail -1 "$W/$N.out") | git check on the ORIGINAL: $(grep -c 'git check on the ORIGINAL passed: yes' "$W/$N.out") | on the COPY: $(grep -c 'git check on the COPY passed: yes' "$W/$N.out")"
+}
+echo "=== 1. core.fsmonitor set to a marker program"
+for pair in "t31:$S31:v3.1" "t3:$S3:v3 (control)"; do
+  N=${pair%%:*}; rest=${pair#*:}; SC=${rest%%:*}; LB=${rest#*:}
+  mkdir -p "$W/v-$N"; mkv "$W/v-$N/MainVault"; git -C "$W/v-$N/MainVault" config core.fsmonitor "$W/fsm.sh"; rm -f "$MARK"
+  echo " $LB:"; runone "$N" "$SC"; echo "  marker written (the program ran): $([ -e "$MARK" ] && echo YES || echo no)"
+done
+echo "=== 2. core.fsmonitor = true (the built-in daemon)"
+for pair in "d31:$S31:v3.1" "d3:$S3:v3 (control)"; do
+  N=${pair%%:*}; rest=${pair#*:}; SC=${rest%%:*}; LB=${rest#*:}
+  mkdir -p "$W/v-$N"; mkv "$W/v-$N/MainVault"; git -C "$W/v-$N/MainVault" config core.fsmonitor true
+  echo " $LB:"; runone "$N" "$SC"; sleep 2
+  echo "  daemon processes running: $(pgrep -f 'fsmonitor--daemon' | wc -l | tr -d ' ')"
+  echo "  daemon socket files in the vault's .git: $(find "$W/v-$N/MainVault/.git" -name 'fsmonitor--daemon*' 2>/dev/null | wc -l | tr -d ' ')"
+  echo "  daemon socket files in the copy's .git: $(find "$HOME/out-$N" -path '*/.git/*' -name 'fsmonitor--daemon*' 2>/dev/null | wc -l | tr -d ' ')"
+  git -C "$W/v-$N/MainVault" fsmonitor--daemon stop >/dev/null 2>&1; pkill -f 'fsmonitor--daemon' 2>/dev/null
+done
+echo "=== 3. a corrupt git object (v3.1 must FAIL)"
+N=c31; mkdir -p "$W/v-$N"; mkv "$W/v-$N/MainVault"
+OBJ=$(find "$W/v-$N/MainVault/.git/objects" -type f | head -1); chmod u+w "$OBJ"; printf 'garbage' > "$OBJ"
+echo " v3.1:"; runone "$N" "$S31"
+echo "  copy folder left in the final place: $([ -d "$HOME/out-$N" ] && echo YES || echo no)"
+echo "=== 4. a clean fake vault with git, v3.1 (must PASS)"
+N=ok31; mkdir -p "$W/v-$N"; mkv "$W/v-$N/MainVault"; echo " v3.1:"; runone "$N" "$S31"

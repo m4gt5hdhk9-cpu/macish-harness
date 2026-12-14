@@ -1,0 +1,19 @@
+name: real-mac-v4
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Run the fourth set of fake-data cases on the real macOS runner
+        run: |
+          set -o pipefail
+          /bin/bash tests/run-real-mac-v4.sh 2>&1 | tee mac-cases-v4.txt
+          test "$(grep -c '^CASE-COMPLETE$' mac-cases-v4.txt)" = "$(grep -c '^##CASE ' mac-cases-v4.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-cases-v4, path: mac-cases-v4.txt }
