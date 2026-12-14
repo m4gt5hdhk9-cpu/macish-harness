@@ -1,0 +1,19 @@
+name: scripts-on-mac
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Run the fake-data cases with the scrubbed scripts on the real macOS runner
+        run: |
+          set -o pipefail
+          SKIP_INSTALL_RUN=1 /bin/bash tests/run-on-mac.sh 2>&1 | tee mac-cases.txt
+          test "$(grep -c '^CASE-COMPLETE$' mac-cases.txt)" = "$(grep -c '^##CASE ' mac-cases.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-cases, path: mac-cases.txt }

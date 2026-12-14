@@ -1,0 +1,32 @@
+# make-mainvault-backup-v9.1.sh (hand run, --auto, up-to-date, refusals), backup-freshness-v2.sh, install/uninstall refusals, on fake data
+S="$SD/make-mainvault-backup-v9.1.sh"; FR="$SD/backup-freshness-v2.sh"; IN="$SD/install-backup-autopilot-v2.sh"; UN="$SD/uninstall-backup-autopilot-v1.sh"
+mkshims
+B="$W/b"; mkdir -p "$B"
+newcase() { rm -rf "$B/$1"; mkdir -p "$B/$1/Vault backups"; fakevault "$B/$1/MainVault"; }
+runit() { local n=$1; shift; PATH="$W/sh:$PATH" /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+newcase c1; runit hand "$B/c1/MainVault" "$B/c1/Vault backups"; tree "$B/c1/Vault backups"
+newcase c2; runit auto_first "$B/c2/MainVault" "$B/c2/Vault backups" MainVault --auto
+echo "--- status file"; norm < "$B/c2/Vault backups/BACKUP-STATUS.txt"; tree "$B/c2/Vault backups"
+runit auto_again "$B/c2/MainVault" "$B/c2/Vault backups" MainVault --auto; tree "$B/c2/Vault backups"
+/bin/bash "$FR" "$B/c2/Vault backups" > "$W/fr.out" 2>&1; show freshness_green $? "$W/fr.out"
+newcase c3; /bin/bash "$FR" "$B/c3/Vault backups" > "$W/fr2.out" 2>&1; show freshness_no_status $? "$W/fr2.out"
+newcase c4; mkdir -p "$B/c4/Other"; runit auto_wrong_dest "$B/c4/MainVault" "$B/c4/Other" MainVault --auto
+newcase c5; runit auto_practice_label "$B/c5/MainVault" "$B/c5/Vault backups" practice --auto
+newcase c6; rm -rf "$B/c6/MainVault/.notesapp"; runit not_vault "$B/c6/MainVault" "$B/c6/Vault backups"
+newcase c7; runit dest_inside "$B/c7/MainVault" "$B/c7/MainVault/Folder 1"
+newcase c8; runit no_args
+# a failed earlier run leaves a .partial copy: the count line must show it
+newcase c9; : > "$B/c9/Vault backups/MainVault-2026-01-03-1200.zip.partial"; runit auto_with_partial "$B/c9/MainVault" "$B/c9/Vault backups" MainVault --auto; tree "$B/c9/Vault backups"
+# installer and uninstaller: refusals only (they must stop before changing anything), then what they leave behind
+export HOME="$W/home"; mkdir -p "$HOME"
+newcase c10
+/bin/bash "$IN" > "$W/in1.out" 2>&1; show install_no_args $? "$W/in1.out"
+# the full install run writes only inside the fake home; on a real Mac it would also load a schedule, so a real-Mac run sets SKIP_INSTALL_RUN=1
+if [ -z "$SKIP_INSTALL_RUN" ]; then /bin/bash "$IN" "$S" "$B/c10/MainVault" "$B/c10/Vault backups" > "$W/in2.out" 2>&1; show install_complete_run $? "$W/in2.out"; fi
+/bin/bash "$UN" > "$W/un1.out" 2>&1; show uninstall_nothing_installed $? "$W/un1.out"
+echo "--- home folder after install/uninstall attempts"; tree "$HOME"
+# the app is open: a hand run stops (exit 2), --auto skips (exit 4)
+newcase c11; ( "$W/sh/Notesapp" 600 & echo $! > "$W/pid"; sleep 1
+  PATH="$W/sh:$PATH" /bin/bash "$S" "$B/c11/MainVault" "$B/c11/Vault backups" > "$W/h.out" 2>&1; echo $? > "$W/h.rc"
+  PATH="$W/sh:$PATH" /bin/bash "$S" "$B/c11/MainVault" "$B/c11/Vault backups" MainVault --auto > "$W/a.out" 2>&1; echo $? > "$W/a.rc"; kill $(cat "$W/pid") 2>/dev/null )
+show app_open_hand "$(cat "$W/h.rc")" "$W/h.out"; show app_open_auto "$(cat "$W/a.rc")" "$W/a.out"; tree "$B/c11/Vault backups"

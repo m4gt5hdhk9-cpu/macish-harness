@@ -1,0 +1,26 @@
+# notesapp-overlap-check-v3.sh on fake data: answers yes / no / unknown for the 6 questions
+S="$SD/notesapp-overlap-check-v3.sh"
+run() { local n=$1; shift; /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+newhome() { rm -rf "$W/home"; mkdir -p "$W/home"; export HOME="$W/home"; }
+# A: everything present
+newhome; mkdir -p "$HOME/.claude/skills/Notesapp-markdown" "$HOME/.claude/skills/json-canvas" "$HOME/.claude/skills/other" "$HOME/.claude/plugins" "$HOME/.claude/hooks" "$W/MainVault/.claude/skills/notesapp-cli" "$HOME/Library/Application Support/Claude"
+printf '{"plugins":{"notesapp@marketplace":[{}]}}\n' > "$HOME/.claude/plugins/installed_plugins.json"
+printf '{"mcpServers":{"notesapp-mcp":{"command":"x"}}}\n' > "$HOME/.claude.json"
+printf '{"mcpServers":{"other":{"command":"x"}}}\n' > "$W/MainVault/.mcp.json"
+printf '{}\n' > "$HOME/.claude/settings.json"
+printf '# fake gate\nSKILLS = ["notesapp:foo", "notesapp-bar"]\n' > "$HOME/.claude/hooks/notesapp-skill-gate.py"
+printf '{}\n' > "$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+run all_present "$W/MainVault"
+run trailing_slash "$W/MainVault/"
+# B: nothing present
+newhome; mkdir -p "$W/EmptyVault"; run nothing_present "$W/EmptyVault"
+run vault_missing "$W/nowhere"
+# C: a folder that exists but cannot be entered (permission 000) must say unknown, never no
+newhome; mkdir -p "$HOME/.claude/skills/x" "$HOME/.claude/plugins"; printf '{"plugins":{}}\n' > "$HOME/.claude/plugins/installed_plugins.json"; chmod 000 "$HOME/.claude/plugins"
+run plugins_blocked "$W/MainVault"; chmod 755 "$HOME/.claude/plugins"
+newhome; mkdir -p "$HOME/.claude/skills"; chmod 000 "$HOME/.claude/skills"; run skills_blocked "$W/MainVault"; chmod 755 "$HOME/.claude/skills"
+newhome; mkdir -p "$HOME/.claude"; chmod 000 "$HOME/.claude"; run claude_blocked "$W/MainVault"; chmod 755 "$HOME/.claude"
+newhome; mkdir -p "$HOME/.claude/hooks"; printf 'x\n' > "$HOME/.claude/hooks/notesapp-skill-gate.py"; chmod 000 "$HOME/.claude/hooks/notesapp-skill-gate.py"; run gate_unreadable "$W/MainVault"
+newhome; mkdir -p "$HOME/.claude/hooks"; ln -s /etc/hosts "$HOME/.claude/hooks/notesapp-skill-gate.py"; run gate_symlink "$W/MainVault"
+# D: default vault path (no argument) uses ~/MainVault
+newhome; mkdir -p "$HOME/MainVault/.claude/skills/knap-x"; run default_path

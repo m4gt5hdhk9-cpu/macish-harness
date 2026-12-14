@@ -36,6 +36,9 @@ cp "$M"/apple/bin/* "$R"/
 gcc -O1 -o "$R/bash" "$HERE/bashwrap.c"; gcc -O1 -DAS_SH -o "$R/sh" "$HERE/bashwrap.c"
 cp "$(realbin zsh)" "$R/zsh"
 cp "$HERE"/shims/* "$R"/
+chmod 755 "$R"/*                        # shims may arrive without the executable bit
+# programs run-macish.sh needs after /usr/bin is hidden (it calls them from $M/sys)
+mkdir -p "$M/sys"; for t in setpriv env unshare; do cp "$(realbin $t)" "$M/sys/$t"; done; chmod 755 "$M/sys"/*
 cp "$HERE"/etc/passwd "$HERE"/etc/group "$HERE"/etc/bashenv "$M/etc/"
 # --- GNU-backed commands that macOS also has. They run the Linux program, behind a guard that checks the options
 # against the real getopt string in Apple's own source (tags in build/build-apple-tools.sh). So "-b", "-B", "-T",

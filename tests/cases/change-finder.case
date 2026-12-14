@@ -1,0 +1,37 @@
+# vault-whatchanged-v8.sh on a fake vault and a fake home: hooks, jobs, plugins, private-looking names, key shapes, time forms
+S="$SD/vault-whatchanged-v8.sh"
+export HOME="$W/home"; V="$W/MainVault"
+mkdir -p "$HOME/.claude/hooks" "$HOME/Library/LaunchAgents" "$HOME/Library/Kit" "$V/.notesapp/plugins/notesapp-git" "$V/.notesapp/plugins/some-other" "$V/.claude"
+mkdir -p "$V/Nbox/Scripts/job-alpha" "$V/Nbox/Scripts/job-beta" "$V/Nbox/Scripts/job-gamma" "$V/Nbox/Backups" "$V/Nbox/Sweeps" "$V/Notes" "$V/Notes/wellness-private"
+printf 'echo fake\n' > "$V/Nbox/Scripts/run.sh"; printf 'echo fake\n' > "$V/Nbox/Scripts/job-beta/go.sh"
+printf 'note\n' > "$V/Notes/a.md"; printf 'note 2\n' > "$V/Notes/a 2.md"; printf 'secret\n' > "$V/Notes/wellness-private/x.md"; printf 'x\n' > "$V/Notes/wellness-diary.md"
+printf '["notesapp-git","some-other"]\n' > "$V/.notesapp/community-plugins.json"
+KEYSHAPE="gh""p_FAKEFAKEFAKEFAKEFAKE1234"
+printf '#!/bin/bash\n# fake hook, holds a made-up key shape\nTOKEN=%s\ncp /tmp/a /tmp/b\n' "$KEYSHAPE" > "$HOME/.claude/hooks/h1.sh"
+printf '#!/bin/bash\n# fake: names the vaults\ncd "$HOME/MainVault"; ls SideVault; echo CloudSync Notesapp notesapp:foo notesapp-bar $CLAUDE_PROJECT_DIR\n' > "$HOME/.claude/hooks/h2.sh"
+for d in SideVault side-vault "Side Vault" Side_Vault; do mkdir -p "$HOME/$d"; printf 'echo fake\n' > "$HOME/$d/x.sh"; done
+printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash ~/.claude/hooks/h1.sh"},{"type":"command","command":"bash %s/SideVault/x.sh"},{"type":"command","command":"bash %s/side-vault/x.sh"},{"type":"command","command":"bash %s/Side_Vault/x.sh"}]}],"SessionStart":[]}}\n' "$HOME" "$HOME" "$HOME" > "$HOME/.claude/settings.json"
+printf '{"enabledPlugins":{}}\n' > "$V/.claude/settings.local.json"
+cat > "$HOME/Library/LaunchAgents/com.example.backup.plist" <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.example.backup</string><key>ProgramArguments</key><array><string>/bin/bash</string><string>/tmp/x.sh</string></array></dict></plist>
+PL
+touch -t 202603181017 "$V/Nbox/Scripts" "$V/Nbox/Scripts/job-alpha" "$V/Nbox/Backups" "$V/Nbox/Sweeps" "$HOME/Library/Kit" "$V/Nbox/Scripts/job-beta" "$V/Nbox/Scripts/job-gamma"
+touch -t 202603181020 "$V/Notes/a.md"
+printf '2026-03-18 10:17:02 local form\n2026-03-18T10:16:59 local form 2\n2026-03-18T16:17:30 utc form\nMar 18 10:18 month form\n2026-03-18T09:00:00 outside\n' > "$HOME/.claude/hooks/state.log"
+printf '%s seconds form\n' "$(date -j -f '%Y-%m-%d %H:%M:%S' '2026-03-18 10:17:20' +%s)" >> "$HOME/.claude/hooks/state.log"
+# time-form checks: a job with a matching hour and minute, and a transcript with local-form, UTC-form and month-name lines
+mkdir -p "$HOME/.claude/projects/p1"
+printf '{"t":"2026-03-18T10:17:05","msg":"hook ran h1.sh"}\n{"t":"2026-03-18T16:17:30","msg":"hook ran h1.sh"}\nMar 18 10:18 a line\n{"t":"2026-03-18T09:00:00"}\n' > "$HOME/.claude/projects/p1/s1.jsonl"
+touch -t 202603181017 "$HOME/.claude/projects/p1/s1.jsonl"
+cat > "$HOME/Library/LaunchAgents/com.example.timed.plist" <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.example.timed</string><key>StartCalendarInterval</key><dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>17</integer></dict><key>ProgramArguments</key><array><string>/bin/bash</string><string>/tmp/y.sh</string></array></dict></plist>
+PL
+run() { local n=$1; shift; /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+run full "$V"
+run trailing_slash "$V/"
+run no_arg
+run not_a_folder "$W/nowhere"
+# nothing present: an empty vault and an empty home
+rm -rf "$W/home2" "$W/V2"; mkdir -p "$W/home2" "$W/V2"; export HOME="$W/home2"; run empty "$W/V2"

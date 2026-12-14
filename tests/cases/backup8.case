@@ -1,0 +1,19 @@
+# make-mainvault-backup-v8.sh on fake data: a passing run, refusals, practice label, app running, destination inside a vault
+S="$SD/make-mainvault-backup-v8.sh"
+mkshims
+B="$W/b"; mkdir -p "$B"
+newcase() { rm -rf "$B/$1"; mkdir -p "$B/$1/Vault backups"; fakevault "$B/$1/MainVault"; }
+runit() { # NAME ARGS...
+  local n=$1; shift; PATH="$W/sh:$PATH" /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"
+}
+newcase c1; runit pass "$B/c1/MainVault" "$B/c1/Vault backups"
+echo "--- backup folder after pass"; tree "$B/c1/Vault backups"
+newcase c2; rm -rf "$B/c2/MainVault/.notesapp"; runit notvault "$B/c2/MainVault" "$B/c2/Vault backups"
+newcase c3; rm -rf "$B/c3/MainVault/.notesapp"; runit practice "$B/c3/MainVault" "$B/c3/Vault backups" practice-test
+echo "--- backup folder after practice"; tree "$B/c3/Vault backups"
+newcase c4; runit dest_inside "$B/c4/MainVault" "$B/c4/MainVault/Folder 1"
+newcase c5; runit no_args
+newcase c6; runit swapped_order "$B/c6/Vault backups" "$B/c6/MainVault"
+newcase c7; ( PATH="$W/sh:$PATH" "$W/sh/Notesapp" 600 & echo $! > "$W/pid"; sleep 1; /bin/bash "$S" "$B/c7/MainVault" "$B/c7/Vault backups" > "$W/app.out" 2>&1; echo $? > "$W/app.rc"; kill $(cat "$W/pid") 2>/dev/null ); show app_running "$(cat "$W/app.rc")" "$W/app.out"
+newcase c8; runit bad_label "$B/c8/MainVault" "$B/c8/Vault backups" "bad label!"
+newcase c9; mkdir -p "$B/c9/MainVault/Folder 1/Sub"; for i in 1 2 3 4 5 6 7 8; do echo "n$i" > "$B/c9/MainVault/Folder 1/Sub/n$i.md"; done; runit bigger "$B/c9/MainVault" "$B/c9/Vault backups"

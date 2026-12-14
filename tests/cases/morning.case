@@ -1,0 +1,69 @@
+# make-morning-v4.1.sh and save-backup-check-v1.sh on fake digests
+S="$SD/make-morning-v4.1.sh"; V="$SD/save-backup-check-v1.sh"; FR="$SD/backup-freshness-v2.sh"
+export MORNING_TODAY=2026-12-14 MORNING_NOW=1796000000
+O="$W/o"; M="$O/Morning.md"
+mk() { rm -rf "$O"; mkdir -p "$O/digests"
+cat > "$O/digests/digest-2026-12-13.md" <<'D1'
+---
+type: digest
+date: 2026-12-13
+made-by: Claude (fake)
+---
+# Digest of Sunday 2026-12-13
+
+## Today: top 3
+1. Call Wren about the plans · M · [[Wren]] ↩ [[2026-12-08]] 11:30
+2. ★ Put the dentist visit on the calendar · 1 min · [[Dentist]] ↩ [[2026-12-13]] 14:30
+3. Ask Juno about the trip · 1 min · [[Juno]] ↩ [[2026-12-13]] 11:40
+
+## Tasks
+- [ ] Wrap the gift · [[Wren]] ↩ [[2026-12-13]] 13:10
+- [ ] Buy tape · [[Home]] ↩ [[2026-12-13]] 13:11
+
+## Ideas
+- Try a paper calendar · [[Planning]] ↩ [[2026-12-13]] 09:00
+
+## Info
+- Thermostat at 67 helped · [[Sleep]] ↩ [[2026-12-13]] 10:05
+
+## Journal
+- Private words that must never be copied out · [[Stuck]] ↩ [[2026-12-13]] 15:50
+
+## Glimmers
+- A good call with Wren · [[Wren]] ↩ [[2026-12-13]] 20:15
+
+## Some other heading
+- dropped line
+
+```
+- a fenced line
+```
+D1
+cat > "$O/digests/digest-2026-12-12.md" <<'D2'
+# Digest of Saturday 2026-12-12
+
+## Today: top 3
+1. Older item · 1 min
+
+## Tasks
+- [ ] Older task
+D2
+}
+run() { local n=$1; shift; /bin/bash "$S" "$O" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+GL='RESULT: GREEN. Last verified backup is 1 day(s) old.'
+bk() { printf 'Checked: %s\n%s\nEND\n' "$(( MORNING_NOW - $1 ))" "$2" > "$W/b.txt"; }
+mk; bk 3600 "$GL"; run green "$W/b.txt"; echo "--- Morning.md"; norm < "$M"; tree "$O"
+run green_again "$W/b.txt"; norm < "$M"
+bk 130000 "$GL"; mk; run stale_check "$W/b.txt"; grep '^backup' "$M"
+bk 60 'RESULT: RED. Last verified backup is 12 days old (limit 8).'; mk; run red "$W/b.txt"; grep '^backup' "$M"
+mk; run no_backup_file
+mk; MORNING_TODAY=2026-12-20 run stale_digest "$W/b.txt"
+mk; : > "$O/digests/digest-2026-12-14.md"; run empty_digest "$W/b.txt"
+mk; printf 'my own note\n' > "$M"; run foreign_morning "$W/b.txt"; cat "$M"
+mk; rm -rf "$O/digests"; run no_digests_folder
+# the saver: runs the freshness script and saves its output
+mkdir -p "$W/vb"; printf 'MainVault backup status (written by make-mainvault-backup v9.1; safe to read, please do not edit)\nLast attempt: 2026-12-13 10:00\nLast result: PASS (new zip made)\nLast PASS date: 2026-12-13 10:00\nLast PASS epoch: 1795999000\nLast PASS zip: MainVault-2026-12-13-1000.zip\nZips in this folder: 1; older than 28 days: 0 (nothing is deleted; tidy by hand); failed .partial copies: 0\n' > "$W/vb/BACKUP-STATUS.txt"
+/bin/bash "$V" "$FR" "$W/vb" "$W/saved.txt" > "$W/sv1.out" 2>&1; show saver_first $? "$W/sv1.out"; norm < "$W/saved.txt"
+/bin/bash "$V" "$FR" "$W/vb" "$W/saved.txt" > "$W/sv2.out" 2>&1; show saver_again $? "$W/sv2.out"
+printf 'not a saved check\n' > "$W/other.txt"; /bin/bash "$V" "$FR" "$W/vb" "$W/other.txt" > "$W/sv3.out" 2>&1; show saver_foreign_file $? "$W/sv3.out"
+/bin/bash "$V" "$FR" "$W/nofolder" "$W/x.txt" > "$W/sv4.out" 2>&1; show saver_bad_folder $? "$W/sv4.out"

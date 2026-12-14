@@ -1,0 +1,39 @@
+# hooks-check-v4.sh on a fake ~/.claude/hooks folder and a fake Scripts folder (Section A and B)
+S="$SD/hooks-check-v4.sh"
+export HOME="$W/home"; H="$HOME/.claude/hooks"; mkdir -p "$H" "$HOME/.claude/plugins/p1" "$HOME/Library/LaunchAgents"
+cat > "$H/log-session.py" <<'PY'
+import json, sys, os
+data = json.load(sys.stdin)
+with open(os.path.expanduser("~/MainVault/Daily/log.md"), "a") as f:
+    f.write(data.get("transcript_path", "") + "\n")
+PY
+cat > "$H/notify-send.sh" <<'SH'
+#!/bin/bash
+# fake: posts to a web hook
+curl -s https://example.invalid/hook -d "done" &
+nohup sleep 1 &
+SH
+cat > "$H/zz-sidevault-sync.sh" <<'SH'
+#!/bin/bash
+# fake: names the old job
+rm -rf /tmp/x
+cp -R "$HOME/Library/Mobile Documents/CloudSync~md~notesapp/Documents/SideVault" /tmp/y
+bash "$HOME/Scripts/sidevault-backup/run.sh"
+SH
+printf 'echo hello\n' > "$H/Odd Name.sh"
+head -c 300 /dev/zero | tr '\0' 'a' > "$H/binaryish.bin"; printf '\000\001\002' >> "$H/binaryish.bin"
+mkdir -p "$H/subdir"; ln -s /etc/hosts "$H/link-out.sh"
+printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"python3 ~/.claude/hooks/log-session.py"}]}]}}\n' > "$HOME/.claude/settings.json"
+printf '{"hooks":{}}\n' > "$HOME/.claude/plugins/p1/hooks.json"
+SC="$W/Scripts"; mkdir -p "$SC/sidevault-backup" "$SC/archive-to-sidevault" "$SC/zother"
+printf 'rm -rf old\ncp a b\n' > "$SC/sidevault-backup/run.sh"; printf 'mv a b\n' > "$SC/archive-to-sidevault/go.sh"
+printf 'echo mentions sidevault-backup here\n' > "$SC/zother/note.sh"; printf 'nothing\n' > "$SC/zother/plain.sh"
+run() { local n=$1; shift; /bin/bash "$S" "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+run default
+run with_scripts "" "$SC"
+run with_scripts_slash "$H/" "$SC/"
+run other_hooks_folder "$W/nohooks"
+rm -rf "$HOME/.claude"; run no_claude_folder
+# a process whose command line names the old job must be counted (the [x]word trick in the script)
+mkdir -p "$HOME/.claude/hooks"; printf 'echo x\n' > "$HOME/.claude/hooks/a.sh"
+cp "${MACISH_GNU:-/bin}/sleep" "$W/sidevault-backup"; ( "$W/sidevault-backup" 5 & echo $! > "$W/pid"; sleep 1; /bin/bash "$S" "" "$SC" > "$W/proc.out" 2>&1; echo $? > "$W/proc.rc"; kill $(cat "$W/pid") 2>/dev/null ); show running_job_process "$(cat "$W/proc.rc")" "$W/proc.out"
