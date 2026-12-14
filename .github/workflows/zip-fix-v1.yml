@@ -1,0 +1,19 @@
+name: zip-fix-v1
+on:
+  push:
+    branches: [claude/project-thread-vzsli1]
+    paths: [tests/run-zip-fix-v1.sh, scripts/make-mainvault-backup-v8.1.sh, scripts/check-backup-zip-v1.sh, .github/workflows/zip-fix-v1.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Test backup v8.1 and the zip check on a fake vault at real scale
+        run: |
+          set -o pipefail
+          /bin/bash tests/run-zip-fix-v1.sh 2>&1 | sed "s#/private/tmp/zf\.[A-Za-z0-9]*#<W>#g; s#/tmp/zf\.[A-Za-z0-9]*#<W>#g"
