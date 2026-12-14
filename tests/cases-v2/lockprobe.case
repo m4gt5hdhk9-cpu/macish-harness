@@ -10,30 +10,33 @@ try() {  # try "label" command... : runs it, prints ALLOWED or BLOCKED and the f
 }
 mk() { rm -rf "$W/p"; mkdir -p "$W/p/D"; echo original > "$W/p/D/f.md"; echo other > "$W/p/other.md"; }
 cleanup() { chflags -R nouchg "$W/p" 2>/dev/null; chmod -R u+w "$W/p" 2>/dev/null; }
+ft() {  # ft label command... : rebuild a FRESH state (so an earlier attempt cannot change what a later one sees), then try once
+  cleanup; mk; eval "$APPLY"; try "$@"
+}
 battery() {  # battery : the same attempts against D (folder) and D/f.md (file) in whatever state they are in now
-  try "append to existing file (>>)"        sh -c 'echo more >> "$1"' _ "$W/p/D/f.md"
-  try "overwrite existing file (>)"         sh -c 'echo new > "$1"' _ "$W/p/D/f.md"
-  try "create a NEW file in the folder"     sh -c 'echo x > "$1"' _ "$W/p/D/new.md"
-  try "make a sub-folder in the folder"     mkdir "$W/p/D/sub"
-  try "make a symlink in the folder"        ln -s "$W/p/other.md" "$W/p/D/lnk"
-  try "rename existing file (mv within)"    mv "$W/p/D/f.md" "$W/p/D/g.md"
-  try "replace file by mv from outside"     mv -f "$W/p/other.md" "$W/p/D/f.md"
-  try "delete the file (rm -f)"             rm -f "$W/p/D/f.md"
-  try "sed -i (temp file + rename)"         sed -i '' 's/original/changed/' "$W/p/D/f.md"
-  try "touch (change modified time)"        touch "$W/p/D/f.md"
-  try "cp over existing file (cp -f)"       cp -f "$W/p/other.md" "$W/p/D/f.md"
-  try "chmod u+w on the file"               chmod u+w "$W/p/D/f.md"
-  try "chmod u+w on the folder"             chmod u+w "$W/p/D"
+  ft "append to existing file (>>)"        sh -c 'echo more >> "$1"' _ "$W/p/D/f.md"
+  ft "overwrite existing file (>)"         sh -c 'echo new > "$1"' _ "$W/p/D/f.md"
+  ft "create a NEW file in the folder"     sh -c 'echo x > "$1"' _ "$W/p/D/new.md"
+  ft "make a sub-folder in the folder"     mkdir "$W/p/D/sub"
+  ft "make a symlink in the folder"        ln -s "$W/p/other.md" "$W/p/D/lnk"
+  ft "rename existing file (mv within)"    mv "$W/p/D/f.md" "$W/p/D/g.md"
+  ft "replace file by mv from outside"     mv -f "$W/p/other.md" "$W/p/D/f.md"
+  ft "delete the file (rm -f)"             rm -f "$W/p/D/f.md"
+  ft "sed -i (temp file + rename)"         sed -i '' 's/original/changed/' "$W/p/D/f.md"
+  ft "touch (change modified time)"        touch "$W/p/D/f.md"
+  ft "cp over existing file (cp -f)"       cp -f "$W/p/other.md" "$W/p/D/f.md"
+  ft "chmod u+w on the file"               chmod u+w "$W/p/D/f.md"
+  ft "chmod u+w on the folder"             chmod u+w "$W/p/D"
 }
 state() { echo "  state: folder mode $(stat -f %Lp "$W/p/D" 2>/dev/null) flags [$(ls -ldO "$W/p/D" | awk '{print $5}')] | file mode $(stat -f %Lp "$W/p/D/f.md" 2>/dev/null) flags [$(ls -lO "$W/p/D/f.md" 2>/dev/null | awk '{print $5}')]"; }
 sect() { echo "=== $*"; mk; }
-sect "A. folder chmod a-w (file keeps its write bit)"; chmod a-w "$W/p/D"; state; battery; cleanup
-sect "B. file chmod a-w (folder stays writable)"; chmod a-w "$W/p/D/f.md"; state; battery; cleanup
-sect "C. folder AND file chmod a-w"; chmod a-w "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
-sect "D. folder chflags uchg only"; chflags uchg "$W/p/D"; state; battery; cleanup
-sect "E. file chflags uchg only"; chflags uchg "$W/p/D/f.md"; state; battery; cleanup
-sect "F. folder and file uchg"; chflags uchg "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
-sect "G. folder chmod a-w plus uchg on folder and file"; chmod a-w "$W/p/D"; chflags uchg "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
+sect "A. folder chmod a-w (file keeps its write bit)"; APPLY='chmod a-w "$W/p/D"'; eval "$APPLY"; state; battery; cleanup
+sect "B. file chmod a-w (folder stays writable)"; APPLY='chmod a-w "$W/p/D/f.md"'; eval "$APPLY"; state; battery; cleanup
+sect "C. folder AND file chmod a-w"; APPLY='chmod a-w "$W/p/D" "$W/p/D/f.md"'; eval "$APPLY"; state; battery; cleanup
+sect "D. folder chflags uchg only"; APPLY='chflags uchg "$W/p/D"'; eval "$APPLY"; state; battery; cleanup
+sect "E. file chflags uchg only"; APPLY='chflags uchg "$W/p/D/f.md"'; eval "$APPLY"; state; battery; cleanup
+sect "F. folder and file uchg"; APPLY='chflags uchg "$W/p/D" "$W/p/D/f.md"'; eval "$APPLY"; state; battery; cleanup
+sect "G. folder chmod a-w plus uchg on folder and file"; APPLY='chmod a-w "$W/p/D"; chflags uchg "$W/p/D" "$W/p/D/f.md"'; eval "$APPLY"; state; battery; cleanup
 echo "=== H. clearing the lock"
 mk; chflags uchg "$W/p/D" "$W/p/D/f.md"
 try "chflags nouchg as the owner (no sudo)" chflags nouchg "$W/p/D" "$W/p/D/f.md"
