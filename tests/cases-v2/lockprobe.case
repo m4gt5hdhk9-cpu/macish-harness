@@ -1,0 +1,60 @@
+# lockprobe: what does chmod a-w on a FOLDER or a FILE, and chflags uchg on a folder or a file, actually block on this OS? FAKE files only.
+# Each line: what was tried -> ALLOWED or BLOCKED (plus the system's own error text). Run as the normal user (not root, no sudo).
+U=$(id -u)
+echo "running as root: $([ "$U" = 0 ] && echo yes || echo no)"; echo "OS family: $(uname)"
+n=0
+try() {  # try "label" command... : runs it, prints ALLOWED or BLOCKED and the first line of any error
+  local label=$1; shift; local o rc
+  o=$( ( "$@" ) 2>&1 ); rc=$?
+  if [ $rc -eq 0 ]; then echo "  $label -> ALLOWED"; else echo "  $label -> BLOCKED (exit $rc): $(printf '%s' "$o" | head -1 | sed "s#$W#<W>#g")"; fi
+}
+mk() { rm -rf "$W/p"; mkdir -p "$W/p/D"; echo original > "$W/p/D/f.md"; echo other > "$W/p/other.md"; }
+cleanup() { chflags -R nouchg "$W/p" 2>/dev/null; chmod -R u+w "$W/p" 2>/dev/null; }
+battery() {  # battery : the same attempts against D (folder) and D/f.md (file) in whatever state they are in now
+  try "append to existing file (>>)"        sh -c 'echo more >> "$1"' _ "$W/p/D/f.md"
+  try "overwrite existing file (>)"         sh -c 'echo new > "$1"' _ "$W/p/D/f.md"
+  try "create a NEW file in the folder"     sh -c 'echo x > "$1"' _ "$W/p/D/new.md"
+  try "make a sub-folder in the folder"     mkdir "$W/p/D/sub"
+  try "make a symlink in the folder"        ln -s "$W/p/other.md" "$W/p/D/lnk"
+  try "rename existing file (mv within)"    mv "$W/p/D/f.md" "$W/p/D/g.md"
+  try "replace file by mv from outside"     mv -f "$W/p/other.md" "$W/p/D/f.md"
+  try "delete the file (rm -f)"             rm -f "$W/p/D/f.md"
+  try "sed -i (temp file + rename)"         sed -i '' 's/original/changed/' "$W/p/D/f.md"
+  try "touch (change modified time)"        touch "$W/p/D/f.md"
+  try "cp over existing file (cp -f)"       cp -f "$W/p/other.md" "$W/p/D/f.md"
+  try "chmod u+w on the file"               chmod u+w "$W/p/D/f.md"
+  try "chmod u+w on the folder"             chmod u+w "$W/p/D"
+}
+state() { echo "  state: folder mode $(stat -f %Lp "$W/p/D" 2>/dev/null) flags [$(ls -ldO "$W/p/D" | awk '{print $5}')] | file mode $(stat -f %Lp "$W/p/D/f.md" 2>/dev/null) flags [$(ls -lO "$W/p/D/f.md" 2>/dev/null | awk '{print $5}')]"; }
+sect() { echo "=== $*"; mk; }
+sect "A. folder chmod a-w (file keeps its write bit)"; chmod a-w "$W/p/D"; state; battery; cleanup
+sect "B. file chmod a-w (folder stays writable)"; chmod a-w "$W/p/D/f.md"; state; battery; cleanup
+sect "C. folder AND file chmod a-w"; chmod a-w "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
+sect "D. folder chflags uchg only"; chflags uchg "$W/p/D"; state; battery; cleanup
+sect "E. file chflags uchg only"; chflags uchg "$W/p/D/f.md"; state; battery; cleanup
+sect "F. folder and file uchg"; chflags uchg "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
+sect "G. folder chmod a-w plus uchg on folder and file"; chmod a-w "$W/p/D"; chflags uchg "$W/p/D" "$W/p/D/f.md"; state; battery; cleanup
+echo "=== H. clearing the lock"
+mk; chflags uchg "$W/p/D" "$W/p/D/f.md"
+try "chflags nouchg as the owner (no sudo)" chflags nouchg "$W/p/D" "$W/p/D/f.md"
+state; try "overwrite after clearing" sh -c 'echo new > "$1"' _ "$W/p/D/f.md"
+echo "=== I. the real lock script (v4.1) on a fake work folder: states run, then lock, then unlock"
+mk; N="$W/wk"; mkdir -p "$N/daily" "$N/Out-dir/digests" "$N/Out-dir/weekly"; echo m > "$N/.digest-work-v4"; echo a > "$N/daily/2030-01-01.md"; echo a > "$N/Out-dir/digests/out-2030-01-01.md"; echo b > "$N/Out-dir/weekly/sum-2030-01-01.md"
+/bin/bash "$SD/lock-digests-v4.1.sh" run "$N"; echo "run exit: $?"
+try "RUN: new file in daily"               sh -c 'echo x > "$1"' _ "$N/daily/new.md"
+try "RUN: overwrite a daily copy (>)"      sh -c 'echo x > "$1"' _ "$N/daily/2030-01-01.md"
+try "RUN: new file in Out-dir top"         sh -c 'echo x > "$1"' _ "$N/Out-dir/stray.md"
+try "RUN: new file in the work root"       sh -c 'echo x > "$1"' _ "$N/stray.md"
+try "RUN: new file in digests (should be allowed)" sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/new.md"
+try "RUN: new file in weekly (should be allowed)"  sh -c 'echo x > "$1"' _ "$N/Out-dir/weekly/new.md"
+/bin/bash "$SD/lock-digests-v4.1.sh" lock "$N"; echo "lock exit: $?"
+try "LOCK: new file in digests"            sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/new2.md"
+try "LOCK: overwrite existing digest (>)"  sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/out-2030-01-01.md"
+try "LOCK: replace digest via mv"          mv -f "$W/p/other.md" "$N/Out-dir/digests/out-2030-01-01.md"
+try "LOCK: delete digest"                  rm -f "$N/Out-dir/digests/out-2030-01-01.md"
+try "LOCK: new file in weekly"             sh -c 'echo x > "$1"' _ "$N/Out-dir/weekly/new2.md"
+/bin/bash "$SD/lock-digests-v4.1.sh" unlock "$N"; echo "unlock exit: $?"
+try "UNLOCK: new file in digests"          sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/new3.md"
+try "UNLOCK: new file in the work root"    sh -c 'echo x > "$1"' _ "$N/stray2.md"
+try "UNLOCK: overwrite old digest (file bit still off)" sh -c 'echo x > "$1"' _ "$N/Out-dir/digests/out-2030-01-01.md"
+cleanup; chmod -R u+w "$N"

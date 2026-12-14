@@ -1,0 +1,20 @@
+# launchdprobe: which launchd domains exist on this machine, and does a harmless own job load into them? FAKE job (runs /usr/bin/true), removed at the end.
+U=$(id -u)
+echo "running as root: $([ "$U" = 0 ] && echo yes || echo no)"
+for d in gui user system; do
+  case $d in system) t=system;; *) t=$d/$U;; esac
+  launchctl print "$t" >/dev/null 2>&1; echo "domain $d exists: exit $?"
+done
+mkdir -p "$W/la"
+cat > "$W/la/com.example.probe.plist" <<'P'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>com.example.probe</string><key>ProgramArguments</key><array><string>/usr/bin/true</string></array><key>RunAtLoad</key><false/></dict></plist>
+P
+plutil -lint "$W/la/com.example.probe.plist" 2>&1 | sed "s#$W#<W>#g"; echo "plutil lint exit: ${PIPESTATUS[0]}"
+for d in gui user; do
+  launchctl bootstrap "$d/$U" "$W/la/com.example.probe.plist" > "$W/o.txt" 2>&1; echo "bootstrap into $d: exit $?"; sed 's/^/   /' "$W/o.txt"
+  launchctl print "$d/$U/com.example.probe" >/dev/null 2>&1; echo "  visible after bootstrap: exit $?"
+  launchctl bootout "$d/$U/com.example.probe" > "$W/o.txt" 2>&1; echo "  bootout: exit $?"; sed 's/^/   /' "$W/o.txt"
+  launchctl print "$d/$U/com.example.probe" >/dev/null 2>&1; echo "  visible after bootout: exit $?"
+done

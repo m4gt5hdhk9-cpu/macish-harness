@@ -1,0 +1,43 @@
+# launchagent: the real installer, freshness check and uninstaller with a REAL launchd, inside a fake home folder. FAKE data only.
+# The job really is loaded into launchd on this machine and removed again at the end.
+S="$SD/make-mainvault-backup-v9.1.sh"; FR="$SD/backup-freshness-v2.sh"; IN="$SD/install-backup-autopilot-v2.sh"; UN="$SD/uninstall-backup-autopilot-v1.sh"
+LBL=com.local.mainvault-backup; U=$(id -u)
+B="$W/b"; mkdir -p "$B/Vault backups"; fakevault "$B/MainVault"; DEST="$B/Vault backups"; SRCV="$B/MainVault"
+loaded() { launchctl print "gui/$U/$LBL" >/dev/null 2>&1 && echo yes || echo no; }
+step() { echo "--- $*"; }
+runs() { local n=$1; shift; /bin/bash "$@" > "$W/$n.out" 2>&1; local rc=$?; show "$n" "$rc" "$W/$n.out"; }
+step "start: job loaded: $(loaded)"
+runs install1 "$IN" "$S" "$SRCV" "$DEST"
+echo "job loaded after install: $(loaded)"
+tree "$HOME/Library"
+echo "plist lint: $(plutil -lint "$HOME/Library/LaunchAgents/$LBL.plist" >/dev/null 2>&1 && echo ok || echo FAIL)"
+echo "plist has 3 calendar slots: $(grep -c '<key>Hour</key>' "$HOME/Library/LaunchAgents/$LBL.plist")"
+echo "plist program is /bin/bash: $(grep -c '<string>/bin/bash</string>' "$HOME/Library/LaunchAgents/$LBL.plist")"
+step "freshness before any backup (no status file: RED expected)"
+runs fresh_before "$FR" "$DEST"
+step "install again while installed (must refuse and change nothing)"
+runs install2 "$IN" "$S" "$SRCV" "$DEST"
+step "kickstart: ask launchd to run the job now (the job is the backup in --auto mode on the fake vault)"
+if [ "$(loaded)" = yes ]; then
+  launchctl kickstart -k "gui/$U/$LBL" > "$W/ks.out" 2>&1; echo "kickstart exit: $?"; sed 's/^/   /' "$W/ks.out"
+  i=0; while [ $i -lt 90 ] && [ ! -f "$DEST/BACKUP-STATUS.txt" ]; do sleep 1; i=$((i+1)); done
+  echo "status file appeared within 90 s: $([ -f "$DEST/BACKUP-STATUS.txt" ] && echo yes || echo no)"
+  sleep 2
+  echo "zips in backups folder: $(ls "$DEST" | grep -c '\.zip$')"
+  echo "log folder files: $(ls "$HOME/Library/Logs/MainVault-backup" | wc -l | tr -d ' ') | out log lines: $(wc -l < "$HOME/Library/Logs/MainVault-backup/backup.log" 2>/dev/null | tr -d ' ') | err log lines: $(wc -l < "$HOME/Library/Logs/MainVault-backup/backup.err" 2>/dev/null | tr -d ' ')"
+  echo "--- backup.log"; norm < "$HOME/Library/Logs/MainVault-backup/backup.log" 2>/dev/null
+  echo "--- backup.err"; norm < "$HOME/Library/Logs/MainVault-backup/backup.err" 2>/dev/null
+else echo "not loaded, kickstart skipped"; fi
+step "freshness after the job ran"
+runs fresh_after "$FR" "$DEST"
+step "uninstall"
+runs uninstall1 "$UN"
+echo "job loaded after uninstall: $(loaded)"
+tree "$HOME/Library"
+step "uninstall again (nothing to do)"
+runs uninstall2 "$UN"
+step "freshness after uninstall (Job loaded line should say no)"
+runs fresh_uninstalled "$FR" "$DEST"
+step "install after uninstall (script copy still there: must refuse)"
+runs install3 "$IN" "$S" "$SRCV" "$DEST"
+echo "job loaded at end: $(loaded)"

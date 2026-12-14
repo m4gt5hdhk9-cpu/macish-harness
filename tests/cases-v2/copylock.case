@@ -1,0 +1,11 @@
+# copylock: the notes-copy and lock scripts' own test suites, run on the real Mac as the normal user, on FAKE notes. Prints each suite's last line and any FAIL lines.
+echo "running as root: $([ "$(id -u)" = 0 ] && echo yes || echo no)"
+F="$W/fake-daily"; mkdir -p "$F"
+i=7; while [ $i -le 13 ]; do d=$(printf '2030-01-%02d' $i); printf '# %s\n- fake capture one\n- fake capture two\n' "$d" > "$F/$d.md"; i=$((i+1)); done
+echo "fake notes made: $(ls "$F" | wc -l | tr -d ' ')"
+for t in test-copy-v4.1.sh test-lock-v4.1.sh; do
+  echo "--- $t (bash $BASH_VERSION)"
+  FAKE_DAILY="$F" /bin/bash "$HERE/$t" > "$W/t.out" 2>&1; rc=$?
+  grep -E '^FAIL' "$W/t.out" | sed "s#$W#<W>#g" | head -40
+  tail -1 "$W/t.out" | sed "s#$W#<W>#g"; echo "suite exit: $rc"
+done
