@@ -1,0 +1,5 @@
+#!/bin/bash
+# macOS md5 prints: MD5 (file) = hash   [Doc: md5(1)]; with -q only the hash.
+q=0; [ "$1" = -q ] && { q=1; shift; }
+for f in "$@"; do h=$(${MACISH_GNU:-/opt/macish/gnu}/md5sum "$f" | cut -d' ' -f1) || exit 1
+  if [ $q = 1 ]; then echo "$h"; else echo "MD5 ($f) = $h"; fi; done

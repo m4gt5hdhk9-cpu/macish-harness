@@ -1,0 +1,10 @@
+#!/bin/bash
+# Real output, macOS 27.0.1 runner (a real runner log, 2026-12-13):
+#   ProductName:\t\tmacOS / ProductVersion:\t\t27.0.1 / BuildVersion:\t\t26A434
+case "$1" in
+  -productName) echo macOS;;
+  -productVersion) echo 27.0.1;;
+  -buildVersion) echo 26A434;;
+  "") printf 'ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434\n';;
+  *) echo "usage: sw_vers [-json] [-productName|-productVersion|-buildVersion]" >&2; exit 1;;
+esac

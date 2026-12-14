@@ -1,0 +1,13 @@
+#!/bin/bash
+# -s Darwin and -m arm64 are from the runner log (uname -m printed arm64, a real runner log). -r / -v are NOT verified.
+a=; for x in "$@"; do a="$a $x"; done
+case "$a" in
+  "") echo Darwin;;
+  " -s") echo Darwin;;
+  " -m") echo arm64;;
+  " -p") echo arm;;
+  " -r") echo 26.0.0;;   # [Unverified]
+  " -n") echo macish;;
+  " -a") echo "Darwin macish 26.0.0 Darwin Kernel Version 26.0.0 arm64";;  # [Unverified]
+  *) echo "usage: uname [-aimnprsv]" >&2; exit 1;;
+esac

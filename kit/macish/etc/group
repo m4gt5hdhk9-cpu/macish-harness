@@ -1,0 +1,4 @@
+wheel:x:0:root
+daemon:x:1:root
+staff:x:20:root,tester
+admin:x:80:root
