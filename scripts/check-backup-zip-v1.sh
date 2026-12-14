@@ -73,7 +73,7 @@ unzip -tq "$ZIP" >/dev/null; UST=$?
 if [ "$UST" -eq 0 ]; then echo "Zip test passed: yes"; else echo "Zip test passed: NO (exit $UST)"; OK=0; fi
 
 if [ "$OK" -eq 1 ]; then
-  echo "RESULT: EXPLAINED. Every vault file and shortcut has one ordinary entry, and the extra entries are only Mac metadata companions."
+  echo "RESULT: EXPLAINED. The zip's counts match the vault's as it is now, and the extra entries are only Mac metadata. Counts only: this does not compare names."
 else
   echo "RESULT: NOT EXPLAINED. Send me these lines; do not rely on this zip yet."
 fi
